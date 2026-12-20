@@ -1,7 +1,7 @@
 {
-  "name": "Taurus Family - GPS & Peta Keluarga",
+  "name": "Taurus Family - GPS & Peta Keluarga Realtime",
   "short_name": "Taurus Family",
-  "description": "Aplikasi manajemen lokasi GPS dan pantauan perjalanan keluarga Taurus Family.",
+  "description": "Aplikasi manajemen lokasi GPS dan pelacakan perjalanan keluarga Taurus Family.",
   "start_url": "./",
   "display": "standalone",
   "background_color": "#0f172a",
