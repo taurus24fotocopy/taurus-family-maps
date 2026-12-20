@@ -1,0 +1,1427 @@
+<!DOCTYPE html>
+<html lang="id" class="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Taurus Family - Manajemen GPS & Peta Keluarga</title>
+    
+    <!-- Meta Tags untuk PWA & Mobile -->
+    <meta name="theme-color" content="#2563eb" id="metaThemeColor">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Taurus Family">
+    <meta name="description" content="Aplikasi manajemen lokasi GPS dan pemantauan perjalanan keluarga Taurus Family.">
+
+    <!-- Font Inter dari Google Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+
+    <!-- Tailwind CSS CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        primary: {
+                            50: '#eff6ff',
+                            100: '#dbeafe',
+                            500: '#3b82f6',
+                            600: '#2563eb',
+                            700: '#1d4ed8',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Leaflet.js CSS & JS -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <!-- Custom Styling untuk Peta & Animasi -->
+    <style>
+        html, body {
+            height: 100%;
+            overflow-x: hidden;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        /* Animasi pulse untuk marker anggota yang sedang bepergian */
+        @keyframes pulse-ring {
+            0% {
+                transform: scale(0.8);
+                opacity: 0.9;
+            }
+            70% {
+                transform: scale(1.9);
+                opacity: 0;
+            }
+            100% {
+                transform: scale(1.9);
+                opacity: 0;
+            }
+        }
+
+        .travel-pulse::before {
+            content: '';
+            position: absolute;
+            inset: -4px;
+            border-radius: 9999px;
+            background-color: #f59e0b;
+            animation: pulse-ring 1.8s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+            z-index: -1;
+        }
+
+        /* Kustomisasi Popup Leaflet agar selaras dengan Tailwind */
+        .leaflet-popup-content-wrapper {
+            border-radius: 1rem !important;
+            padding: 0 !important;
+            overflow: hidden;
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.2) !important;
+        }
+        .leaflet-popup-content {
+            margin: 0 !important;
+            width: 240px !important;
+        }
+        .dark .leaflet-popup-content-wrapper,
+        .dark .leaflet-popup-tip {
+            background-color: #1e293b !important;
+            color: #f8fafc !important;
+        }
+        .leaflet-container {
+            font-family: 'Inter', sans-serif !important;
+            z-index: 10;
+        }
+
+        /* Hide scrollbar untuk area horizontal scroll */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        /* Safe area padding untuk navigasi bawah di HP */
+        .pb-safe {
+            padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+        }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 flex flex-col min-h-screen transition-colors duration-300">
+
+    <!-- ==================== HEADER UTAMA ==================== -->
+    <header class="sticky top-0 z-30 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200 dark:border-slate-800 px-4 py-3">
+        <div class="max-w-5xl mx-auto flex items-center justify-between gap-2">
+            <!-- Logo & Nama Aplikasi -->
+            <div class="flex items-center gap-2.5">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-blue-600 to-indigo-600 flex items-center justify-center text-white shadow-md shadow-blue-500/20">
+                    <i data-lucide="compass" class="w-6 h-6"></i>
+                </div>
+                <div>
+                    <h1 class="font-bold text-base sm:text-lg leading-tight tracking-tight">Taurus Family</h1>
+                    <p class="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1">
+                        <span class="w-2 h-2 rounded-full bg-emerald-500 inline-block animate-pulse"></span>
+                        GPS Keluarga · Ciniru, Kuningan
+                    </p>
+                </div>
+            </div>
+
+            <!-- Aksi Kanan Header -->
+            <div class="flex items-center gap-2">
+                <!-- Tombol Install PWA Cepat (muncul jika didukung) -->
+                <button id="headerInstallBtn" onclick="triggerInstallPWA()" class="hidden items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3 py-2 rounded-xl shadow-sm transition-all active:scale-95">
+                    <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                    <span class="hidden sm:inline">Install App</span>
+                </button>
+
+                <!-- Tombol Tambah Anggota Cepat -->
+                <button onclick="openMemberModal()" class="flex items-center gap-1.5 bg-slate-900 dark:bg-white text-white dark:text-slate-900 hover:opacity-90 text-xs font-semibold px-3 py-2 rounded-xl transition-all active:scale-95">
+                    <i data-lucide="user-plus" class="w-3.5 h-3.5"></i>
+                    <span class="hidden sm:inline">Tambah</span>
+                </button>
+
+                <!-- Toggle Mode Terang / Gelap -->
+                <button id="themeToggleBtn" onclick="toggleTheme()" aria-label="Ganti Tema" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-amber-400 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors active:scale-95">
+                    <i data-lucide="moon" class="w-5 h-5 dark:hidden"></i>
+                    <i data-lucide="sun" class="w-5 h-5 hidden dark:block"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== KONTEN UTAMA (MULTI-TAB) ==================== -->
+    <main class="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-4 pt-3 pb-24 flex flex-col gap-4">
+
+        <!-- TAB 1: PETA (MAPS) -->
+        <section id="tab-maps" class="tab-content flex flex-col gap-3">
+            <!-- Bar Info Cepat Perjalanan Aktif -->
+            <div id="activeTripBanner" class="hidden bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/60 rounded-2xl p-3 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-9 h-9 rounded-full bg-amber-500 text-white flex items-center justify-center shrink-0 animate-pulse">
+                        <i data-lucide="navigation" class="w-4 h-4"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-xs font-semibold text-amber-800 dark:text-amber-300 truncate" id="activeTripTitle">Ada anggota sedang bepergian</p>
+                        <p class="text-[11px] text-amber-700/80 dark:text-amber-400/80 truncate" id="activeTripSubtitle">Klik fokus untuk melacak rute secara langsung</p>
+                    </div>
+                </div>
+                <button onclick="focusTravelingMember()" class="shrink-0 bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold px-3 py-1.5 rounded-xl transition-all active:scale-95">
+                    Lacak
+                </button>
+            </div>
+
+            <!-- Kontainer Peta Leaflet -->
+            <div class="relative w-full h-[55vh] sm:h-[60vh] min-h-[360px] rounded-2xl overflow-hidden shadow-md border border-slate-200 dark:border-slate-800 bg-slate-200 dark:bg-slate-800">
+                <div id="map" class="w-full h-full"></div>
+
+                <!-- Overlay Kontrol Peta Kanan Atas -->
+                <div class="absolute top-3 right-3 z-[400] flex flex-col gap-2">
+                    <!-- Tombol GPS Lokasi Saya -->
+                    <button onclick="getMyLocation()" title="Lokasi Saya (GPS)" class="w-10 h-10 rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur border border-slate-200 dark:border-slate-700 text-blue-600 dark:text-blue-400 shadow-lg flex items-center justify-center hover:bg-blue-50 dark:hover:bg-slate-800 transition-all active:scale-95">
+                        <i data-lucide="locate-fixed" class="w-5 h-5"></i>
+                    </button>
+                    <!-- Tombol Fit Semua Anggota -->
+                    <button onclick="fitAllMembers()" title="Lihat Semua Keluarga" class="w-10 h-10 rounded-xl bg-white/95 dark:bg-slate-900/95 backdrop-blur border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 shadow-lg flex items-center justify-center hover:bg-slate-100 dark:hover:bg-slate-800 transition-all active:scale-95">
+                        <i data-lucide="maximize-2" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <!-- Overlay Tombol Simulasi Perjalanan Bawah Kiri -->
+                <div class="absolute bottom-3 left-3 z-[400] flex items-center gap-2">
+                    <button id="simToggleBtn" onclick="toggleSimulation()" class="flex items-center gap-2 bg-white/95 dark:bg-slate-900/95 backdrop-blur border border-slate-200 dark:border-slate-700 px-3.5 py-2 rounded-xl shadow-lg text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-800 transition-all active:scale-95">
+                        <i id="simIcon" data-lucide="play" class="w-4 h-4 text-emerald-600 dark:text-emerald-400"></i>
+                        <span id="simLabel">Simulasi Perjalanan</span>
+                    </button>
+                </div>
+
+                <!-- Banner Mode Pilih Titik di Peta (Muncul saat modal meminta klik peta) -->
+                <div id="mapPickBanner" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-[400] bg-blue-600 text-white text-xs font-semibold px-4 py-2 rounded-full shadow-lg flex items-center gap-2 whitespace-nowrap">
+                    <i data-lucide="map-pin" class="w-4 h-4"></i>
+                    Ketuk peta untuk memilih titik lokasi
+                    <button onclick="cancelMapPick()" class="ml-1 underline opacity-90 hover:opacity-100">Batal</button>
+                </div>
+            </div>
+
+            <!-- Bar Horizontal Pilihan Cepat Anggota Keluarga di Bawah Peta -->
+            <div class="flex flex-col gap-2">
+                <div class="flex items-center justify-between px-1">
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Fokus Anggota Keluarga</h2>
+                    <span id="memberCountLabel" class="text-xs font-medium text-slate-500 dark:text-slate-400">0 anggota</span>
+                </div>
+                <div id="quickMemberChips" class="flex gap-2.5 overflow-x-auto no-scrollbar pb-1">
+                    <!-- Dirender via JS -->
+                </div>
+            </div>
+        </section>
+
+        <!-- TAB 2: KELUARGA -->
+        <section id="tab-family" class="tab-content hidden flex flex-col gap-4">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h2 class="text-lg font-bold tracking-tight">Daftar Anggota Keluarga</h2>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Kelola lokasi, status, dan kontak darurat keluarga.</p>
+                </div>
+                <button onclick="openMemberModal()" class="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold px-3.5 py-2.5 rounded-xl shadow-sm transition-all active:scale-95">
+                    <i data-lucide="plus" class="w-4 h-4"></i>
+                    Tambah
+                </button>
+            </div>
+
+            <div id="familyListContainer" class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                <!-- Kartu anggota dirender via JS -->
+            </div>
+        </section>
+
+        <!-- TAB 3: PERJALANAN (LIVE TRACKING) -->
+        <section id="tab-trips" class="tab-content hidden flex flex-col gap-4">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h2 class="text-lg font-bold tracking-tight">Pantau Perjalanan Aktif</h2>
+                    <p class="text-xs text-slate-500 dark:text-slate-400">Anggota keluarga dengan status sedang di jalan.</p>
+                </div>
+                <button onclick="toggleSimulation()" class="flex items-center gap-1.5 bg-amber-500 hover:bg-amber-600 text-white text-xs font-semibold px-3.5 py-2 rounded-xl shadow-sm transition-all active:scale-95">
+                    <i data-lucide="radio" class="w-4 h-4"></i>
+                    Simulasi Live
+                </button>
+            </div>
+
+            <div id="tripsContainer" class="flex flex-col gap-3">
+                <!-- Kartu perjalanan dirender via JS -->
+            </div>
+        </section>
+
+        <!-- TAB 4: PENGATURAN & PWA -->
+        <section id="tab-settings" class="tab-content hidden flex flex-col gap-4">
+            <div>
+                <h2 class="text-lg font-bold tracking-tight">Pengaturan & Instalasi PWA</h2>
+                <p class="text-xs text-slate-500 dark:text-slate-400">Jadikan Taurus Family seperti aplikasi Android asli di HP Anda.</p>
+            </div>
+
+            <!-- Kartu Status Install PWA -->
+            <div class="bg-gradient-to-br from-blue-600 to-indigo-700 text-white rounded-2xl p-5 shadow-lg">
+                <div class="flex items-start gap-3">
+                    <div class="w-12 h-12 rounded-2xl bg-white/20 backdrop-blur flex items-center justify-center shrink-0">
+                        <i data-lucide="smartphone" class="w-6 h-6"></i>
+                    </div>
+                    <div class="flex-1">
+                        <h3 class="font-bold text-base">Install Taurus Family di Android</h3>
+                        <p class="text-xs text-blue-100 mt-1 leading-relaxed">
+                            Pasang di layar utama untuk akses layar penuh, lebih cepat, dan siap digunakan kapan saja.
+                        </p>
+                        <div class="mt-4 flex flex-wrap gap-2">
+                            <button id="pwaTabInstallBtn" onclick="triggerInstallPWA()" class="bg-white text-blue-700 hover:bg-blue-50 text-xs font-bold px-4 py-2.5 rounded-xl shadow transition-all active:scale-95 flex items-center gap-1.5">
+                                <i data-lucide="download" class="w-4 h-4"></i>
+                                Install Aplikasi Taurus Family
+                            </button>
+                        </div>
+                        <p id="pwaStatusNote" class="text-[11px] text-blue-200 mt-2.5"></p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Panduan Install Manual di Android -->
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex flex-col gap-3">
+                <h3 class="font-semibold text-sm flex items-center gap-2">
+                    <i data-lucide="info" class="w-4 h-4 text-blue-600 dark:text-blue-400"></i>
+                    Cara Install Manual di HP Android (Chrome)
+                </h3>
+                <ol class="text-xs text-slate-600 dark:text-slate-300 space-y-2 list-decimal list-inside leading-relaxed">
+                    <li>Buka halaman ini menggunakan browser <strong>Google Chrome</strong>.</li>
+                    <li>Ketuk ikon <strong>Menu Titik Tiga (⋮)</strong> di pojok kanan atas browser.</li>
+                    <li>Pilih <strong>"Install app"</strong> atau <strong>"Tambahkan ke layar utama"</strong>.</li>
+                    <li>Konfirmasi dengan menekan <strong>Install / Tambah</strong>.</li>
+                </ol>
+            </div>
+
+            <!-- Pengaturan Tema & Reset Data -->
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex flex-col gap-3">
+                <h3 class="font-semibold text-sm">Preferensi Aplikasi</h3>
+                <div class="flex items-center justify-between py-1">
+                    <div>
+                        <p class="text-xs font-semibold">Mode Gelap (Dark Mode)</p>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400">Menyesuaikan tampilan aplikasi & layer peta.</p>
+                    </div>
+                    <button onclick="toggleTheme()" class="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold px-3.5 py-2 rounded-xl transition-colors">
+                        Ganti Tema
+                    </button>
+                </div>
+                <div class="border-t border-slate-100 dark:border-slate-800 pt-3 flex items-center justify-between">
+                    <div>
+                        <p class="text-xs font-semibold text-rose-600 dark:text-rose-400">Reset Data Contoh</p>
+                        <p class="text-[11px] text-slate-500 dark:text-slate-400">Kembalikan daftar keluarga awal di sekitar Ciniru.</p>
+                    </div>
+                    <button onclick="resetDemoData()" class="bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 border border-rose-200 dark:border-rose-800/60 text-xs font-semibold px-3.5 py-2 rounded-xl hover:bg-rose-100 dark:hover:bg-rose-900/50 transition-colors">
+                        Reset
+                    </button>
+                </div>
+            </div>
+
+            <!-- Kode File Hosting PWA (manifest.json & sw.js) -->
+            <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 flex flex-col gap-3">
+                <div>
+                    <h3 class="font-semibold text-sm flex items-center gap-2">
+                        <i data-lucide="code-2" class="w-4 h-4 text-emerald-600 dark:text-emerald-400"></i>
+                        File Hosting PWA (HTTPS)
+                    </h3>
+                    <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                        File ini sudah memakai dynamic manifest. Untuk di-host ke domain sendiri melalui HTTPS agar terdeteksi sempurna di semua HP Android, gunakan kode file terpisah berikut:
+                    </p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                    <button onclick="copyManifestCode()" class="flex-1 min-w-[140px] flex items-center justify-center gap-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold px-3 py-2.5 rounded-xl transition-colors">
+                        <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                        Salin manifest.json
+                    </button>
+                    <button onclick="copySwCode()" class="flex-1 min-w-[140px] flex items-center justify-center gap-1.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold px-3 py-2.5 rounded-xl transition-colors">
+                        <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                        Salin sw.js
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- ==================== FOOTER ==================== -->
+        <footer class="mt-4 pt-4 border-t border-slate-200 dark:border-slate-800 text-center">
+            <p class="text-xs text-slate-500 dark:text-slate-400 font-medium">
+                © <span id="currentYear"></span> Taurus Family. All rights reserved.
+            </p>
+        </footer>
+    </main>
+
+    <!-- ==================== NAVIGASI BAWAH (ANDROID STYLE) ==================== -->
+    <nav class="fixed bottom-0 inset-x-0 z-40 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border-t border-slate-200 dark:border-slate-800 pb-safe">
+        <div class="max-w-5xl mx-auto grid grid-cols-4 h-16">
+            <button onclick="switchTab('maps')" data-tab="maps" class="nav-btn flex flex-col items-center justify-center gap-1 text-blue-600 dark:text-blue-400 font-semibold transition-colors">
+                <i data-lucide="map" class="w-5 h-5"></i>
+                <span class="text-[11px]">Peta</span>
+            </button>
+            <button onclick="switchTab('family')" data-tab="family" class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition-colors">
+                <i data-lucide="users" class="w-5 h-5"></i>
+                <span class="text-[11px]">Keluarga</span>
+            </button>
+            <button onclick="switchTab('trips')" data-tab="trips" class="nav-btn relative flex flex-col items-center justify-center gap-1 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition-colors">
+                <div class="relative">
+                    <i data-lucide="route" class="w-5 h-5"></i>
+                    <span id="tripsNavBadge" class="hidden absolute -top-1 -right-2 w-2.5 h-2.5 rounded-full bg-amber-500 ring-2 ring-white dark:ring-slate-900"></span>
+                </div>
+                <span class="text-[11px]">Perjalanan</span>
+            </button>
+            <button onclick="switchTab('settings')" data-tab="settings" class="nav-btn flex flex-col items-center justify-center gap-1 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition-colors">
+                <i data-lucide="settings" class="w-5 h-5"></i>
+                <span class="text-[11px]">PWA & Atur</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- ==================== MODAL TAMBAH / EDIT ANGGOTA ==================== -->
+    <div id="memberModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4">
+        <div class="bg-white dark:bg-slate-900 w-full sm:max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 max-h-[90vh] flex flex-col overflow-hidden">
+            <!-- Header Modal -->
+            <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                <h3 id="modalTitle" class="font-bold text-base">Tambah Anggota Keluarga</h3>
+                <button onclick="closeMemberModal()" class="p-1.5 rounded-xl hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Form -->
+            <form id="memberForm" onsubmit="saveMember(event)" class="p-5 overflow-y-auto flex flex-col gap-3.5 text-sm">
+                <input type="hidden" id="memberId">
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold mb-1 text-slate-600 dark:text-slate-300">Nama Lengkap *</label>
+                        <input type="text" id="inputName" required placeholder="Misal: Budi Santoso" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold mb-1 text-slate-600 dark:text-slate-300">Peran / Hubungan *</label>
+                        <input type="text" id="inputRole" required placeholder="Misal: Ayah, Ibu, Kakak" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold mb-1 text-slate-600 dark:text-slate-300">Warna Avatar</label>
+                        <div class="flex items-center gap-2">
+                            <input type="color" id="inputColor" value="#2563eb" class="w-10 h-10 rounded-xl cursor-pointer border-0 bg-transparent p-0">
+                            <span class="text-xs text-slate-500 dark:text-slate-400">Pilih warna penanda di peta</span>
+                        </div>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold mb-1 text-slate-600 dark:text-slate-300">No. WhatsApp (Opsional)</label>
+                        <input type="tel" id="inputPhone" placeholder="Misal: 628123456789" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-xs font-semibold mb-1 text-slate-600 dark:text-slate-300">Status Saat Ini</label>
+                        <select id="inputStatus" onchange="toggleTravelFields()" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs">
+                            <option value="home">Di Rumah</option>
+                            <option value="traveling">Sedang Bepergian</option>
+                            <option value="offline">Offline</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold mb-1 text-slate-600 dark:text-slate-300">Nama Lokasi Saat Ini *</label>
+                        <input type="text" id="inputLocationName" required placeholder="Misal: Rumah Ciniru" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 focus:outline-none focus:ring-2 focus:ring-blue-500 text-xs">
+                    </div>
+                </div>
+
+                <!-- Field Tambahan Jika Sedang Bepergian -->
+                <div id="travelFields" class="hidden bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-2xl p-3 flex flex-col gap-2.5">
+                    <p class="text-[11px] font-bold text-amber-800 dark:text-amber-300 uppercase tracking-wide">Detail Perjalanan</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="block text-[11px] font-semibold mb-1 text-slate-700 dark:text-slate-300">Tujuan</label>
+                            <input type="text" id="inputDestination" placeholder="Misal: Alun-alun Kuningan" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 text-xs">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold mb-1 text-slate-700 dark:text-slate-300">Estimasi Tiba (ETA)</label>
+                            <input type="text" id="inputEta" placeholder="Misal: 15 menit lagi" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-800 text-xs">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Koordinat Lat / Lng -->
+                <div class="bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-2xl p-3 flex flex-col gap-2.5">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <span class="text-xs font-semibold text-slate-700 dark:text-slate-200">Koordinat GPS</span>
+                        <div class="flex gap-1.5">
+                            <button type="button" onclick="pickLocationFromMap()" class="text-[11px] font-semibold bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-600 px-2.5 py-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-700 flex items-center gap-1">
+                                <i data-lucide="mouse-pointer-click" class="w-3 h-3"></i>
+                                Klik Peta
+                            </button>
+                            <button type="button" onclick="fillCoordsFromMyGPS()" class="text-[11px] font-semibold bg-blue-600 text-white px-2.5 py-1.5 rounded-lg hover:bg-blue-700 flex items-center gap-1">
+                                <i data-lucide="locate" class="w-3 h-3"></i>
+                                GPS Saat Ini
+                            </button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="block text-[11px] text-slate-500 mb-0.5">Latitude</label>
+                            <input type="number" step="any" id="inputLat" required placeholder="-7.0583" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] text-slate-500 mb-0.5">Longitude</label>
+                            <input type="number" step="any" id="inputLng" required placeholder="108.5128" class="w-full px-3 py-2 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-xs">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tombol Aksi Modal -->
+                <div class="flex items-center justify-end gap-2 pt-2">
+                    <button type="button" onclick="closeMemberModal()" class="px-4 py-2.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors">
+                        Batal
+                    </button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl text-xs font-semibold bg-blue-600 hover:bg-blue-700 text-white shadow-sm transition-all active:scale-95">
+                        Simpan Anggota
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL KONFIRMASI HAPUS (PENGGANTI confirm()) ==================== -->
+    <div id="confirmDeleteModal" class="hidden fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white dark:bg-slate-900 w-full max-w-sm rounded-3xl p-5 shadow-2xl border border-slate-200 dark:border-slate-800 text-center">
+            <div class="w-12 h-12 mx-auto rounded-full bg-rose-100 dark:bg-rose-950 text-rose-600 dark:text-rose-400 flex items-center justify-center mb-3">
+                <i data-lucide="trash-2" class="w-6 h-6"></i>
+            </div>
+            <h3 class="font-bold text-base">Hapus Anggota?</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1" id="confirmDeleteText">Data anggota ini akan dihapus dari peta keluarga.</p>
+            <div class="flex gap-2 mt-5">
+                <button onclick="closeConfirmDelete()" class="flex-1 py-2.5 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700">Batal</button>
+                <button id="confirmDeleteBtn" class="flex-1 py-2.5 rounded-xl text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white">Hapus</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== TOAST NOTIFICATION ==================== -->
+    <div id="toastContainer" class="fixed top-16 left-1/2 -translate-x-1/2 z-[60] flex flex-col gap-2 w-[90%] max-w-sm pointer-events-none"></div>
+
+    <!-- ==================== JAVASCRIPT LOGIKA UTAMA ==================== -->
+    <script>
+        /* =====================================================================
+           1. KONFIGURASI AWAL & DATA DEFAULT
+        ===================================================================== */
+        const STORAGE_KEY = 'taurus_family_members_v1';
+        const THEME_KEY = 'taurus_family_theme_v1';
+        const DEFAULT_CENTER = [-7.0583, 108.5128]; // Kec. Ciniru, Kab. Kuningan
+
+        // Data awal realistis di sekitar Ciniru & Kuningan
+        const DEFAULT_MEMBERS = [
+            {
+                id: 'm1',
+                name: 'Ayah (Hendra)',
+                role: 'Ayah',
+                color: '#2563eb',
+                phone: '6281234567890',
+                status: 'traveling',
+                locationName: 'Jl. Raya Ciniru - Kuningan',
+                destination: 'Alun-alun Kota Kuningan',
+                eta: '18 menit lagi',
+                lat: -7.0320,
+                lng: 108.4960,
+                route: [
+                    [-7.0583, 108.5128], // Rumah Ciniru
+                    [-7.0495, 108.5060],
+                    [-7.0408, 108.5015],
+                    [-7.0320, 108.4960]
+                ],
+                simIndex: 0
+            },
+            {
+                id: 'm2',
+                name: 'Ibu (Siti)',
+                role: 'Ibu',
+                color: '#ec4899',
+                phone: '6281298765432',
+                status: 'home',
+                locationName: 'Rumah Utama - Ciniru',
+                destination: '',
+                eta: '',
+                lat: -7.0583,
+                lng: 108.5128,
+                route: [],
+                simIndex: 0
+            },
+            {
+                id: 'm3',
+                name: 'Kakak (Raka)',
+                role: 'Kakak',
+                color: '#10b981',
+                phone: '6285711223344',
+                status: 'home',
+                locationName: 'Warung Kopi Ciniru',
+                destination: '',
+                eta: '',
+                lat: -7.0615,
+                lng: 108.5162,
+                route: [],
+                simIndex: 0
+            }
+        ];
+
+        // Rute simulasi penuh dari Ciniru menuju Kuningan Kota
+        const SIMULATION_PATH = [
+            [-7.0583, 108.5128],
+            [-7.0510, 108.5075],
+            [-7.0435, 108.5025],
+            [-7.0355, 108.4980],
+            [-7.0260, 108.4930],
+            [-7.0155, 108.4885],
+            [-7.0040, 108.4855],
+            [-6.9920, 108.4838],
+            [-6.9810, 108.4828] // Sekitar Taman Kota Kuningan
+        ];
+
+        let members = [];
+        let map = null;
+        let currentTileLayer = null;
+        let markersLayer = null;
+        let routesLayer = null;
+        let userLocationMarker = null;
+        let isPickingOnMap = false;
+        let simulationTimer = null;
+        let isSimulating = false;
+        let deferredInstallPrompt = null;
+        let pendingDeleteId = null;
+
+        /* =====================================================================
+           2. INISIALISASI SAAT HALAMAN DIMUAT
+        ===================================================================== */
+        window.onload = function () {
+            // Set tahun otomatis di Footer
+            document.getElementById('currentYear').textContent = new Date().getFullYear();
+
+            // Muat preferensi tema & data keluarga
+            initTheme();
+            loadMembers();
+
+            // Inisialisasi Peta Leaflet
+            initMap();
+
+            // Render seluruh tampilan
+            renderAll();
+
+            // Inisialisasi Lucide Icons
+            lucide.createIcons();
+
+            // Daftarkan PWA Dynamic Manifest & Service Worker
+            setupPWA();
+        };
+
+        /* =====================================================================
+           3. MANAJEMEN TEMA (LIGHT & DARK MODE)
+        ===================================================================== */
+        function initTheme() {
+            const savedTheme = localStorage.getItem(THEME_KEY);
+            const htmlEl = document.documentElement;
+            if (savedTheme === 'dark' || (!savedTheme && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+                htmlEl.classList.add('dark');
+                document.getElementById('metaThemeColor').setAttribute('content', '#0f172a');
+            } else {
+                htmlEl.classList.remove('dark');
+                document.getElementById('metaThemeColor').setAttribute('content', '#2563eb');
+            }
+        }
+
+        function toggleTheme() {
+            const htmlEl = document.documentElement;
+            const isDark = htmlEl.classList.toggle('dark');
+            localStorage.setItem(THEME_KEY, isDark ? 'dark' : 'light');
+            document.getElementById('metaThemeColor').setAttribute('content', isDark ? '#0f172a' : '#2563eb');
+            updateMapTileLayer();
+            showToast(isDark ? 'Mode Gelap diaktifkan' : 'Mode Terang diaktifkan', 'info');
+        }
+
+        /* =====================================================================
+           4. DATA STORAGE (LOCALSTORAGE)
+        ===================================================================== */
+        function loadMembers() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    members = JSON.parse(raw);
+                } else {
+                    members = JSON.parse(JSON.stringify(DEFAULT_MEMBERS));
+                    saveMembersToStorage();
+                }
+            } catch (e) {
+                console.error('Gagal memuat data:', e);
+                members = JSON.parse(JSON.stringify(DEFAULT_MEMBERS));
+            }
+        }
+
+        function saveMembersToStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(members));
+            } catch (e) {
+                console.error('Gagal menyimpan data:', e);
+            }
+        }
+
+        function resetDemoData() {
+            stopSimulation();
+            members = JSON.parse(JSON.stringify(DEFAULT_MEMBERS));
+            saveMembersToStorage();
+            renderAll();
+            fitAllMembers();
+            showToast('Data contoh keluarga Ciniru berhasil dikembalikan', 'success');
+        }
+
+        /* =====================================================================
+           5. PETA LEAFLET.JS & LAYER TEMA
+        ===================================================================== */
+        function initMap() {
+            map = L.map('map', {
+                zoomControl: false
+            }).setView(DEFAULT_CENTER, 13);
+
+            // Tambahkan zoom control di kiri atas agar tidak bertabrakan dengan tombol kanan
+            L.control.zoom({ position: 'topleft' }).addTo(map);
+
+            routesLayer = L.layerGroup().addTo(map);
+            markersLayer = L.layerGroup().addTo(map);
+
+            updateMapTileLayer();
+
+            // Listener klik peta untuk fitur "Ambil dari Klik Peta"
+            map.on('click', function (e) {
+                if (!isPickingOnMap) return;
+                const { lat, lng } = e.latlng;
+                document.getElementById('inputLat').value = lat.toFixed(6);
+                document.getElementById('inputLng').value = lng.toFixed(6);
+                cancelMapPick();
+                document.getElementById('memberModal').classList.remove('hidden');
+                showToast('Koordinat berhasil diambil dari peta!', 'success');
+            });
+        }
+
+        function updateMapTileLayer() {
+            if (!map) return;
+            const isDark = document.documentElement.classList.contains('dark');
+            if (currentTileLayer) {
+                map.removeLayer(currentTileLayer);
+            }
+
+            // Menggunakan CartoDB Voyager (Terang) & Dark Matter (Gelap) gratis tanpa API key
+            const tileUrl = isDark
+                ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
+                : 'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png';
+
+            currentTileLayer = L.tileLayer(tileUrl, {
+                attribution: '&copy; OpenStreetMap &copy; CARTO',
+                maxZoom: 19
+            }).addTo(map);
+        }
+
+        function getInitials(name) {
+            return name
+                .replace(/\(.*?\)/g, '')
+                .trim()
+                .split(/\s+/)
+                .slice(0, 2)
+                .map(w => w[0]?.toUpperCase() || '')
+                .join('') || 'TF';
+        }
+
+        function getStatusMeta(status) {
+            if (status === 'traveling') {
+                return {
+                    label: 'Sedang Bepergian',
+                    badgeClass: 'bg-amber-100 text-amber-800 dark:bg-amber-900/60 dark:text-amber-300',
+                    dotClass: 'bg-amber-500 animate-pulse'
+                };
+            }
+            if (status === 'offline') {
+                return {
+                    label: 'Offline',
+                    badgeClass: 'bg-slate-200 text-slate-700 dark:bg-slate-800 dark:text-slate-400',
+                    dotClass: 'bg-slate-400'
+                };
+            }
+            return {
+                label: 'Di Rumah',
+                badgeClass: 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/60 dark:text-emerald-300',
+                dotClass: 'bg-emerald-500'
+            };
+        }
+
+        function renderMapElements() {
+            if (!map) return;
+            markersLayer.clearLayers();
+            routesLayer.clearLayers();
+
+            members.forEach(member => {
+                const isTraveling = member.status === 'traveling';
+                const initials = getInitials(member.name);
+                const statusMeta = getStatusMeta(member.status);
+
+                // Gambar garis rute (polyline) jika sedang bepergian
+                if (isTraveling && Array.isArray(member.route) && member.route.length > 1) {
+                    L.polyline(member.route, {
+                        color: member.color || '#f59e0b',
+                        weight: 4,
+                        opacity: 0.8,
+                        dashArray: '8, 8'
+                    }).addTo(routesLayer);
+                }
+
+                // Marker kustom HTML avatar berwarna
+                const markerHtml = `
+                    <div class="relative flex items-center justify-center w-11 h-11 rounded-full border-2 border-white shadow-lg font-bold text-white text-xs ${isTraveling ? 'travel-pulse' : ''}" style="background-color: ${member.color};">
+                        ${initials}
+                        <span class="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white ${statusMeta.dotClass}"></span>
+                    </div>
+                `;
+
+                const customIcon = L.divIcon({
+                    className: 'custom-member-marker',
+                    html: markerHtml,
+                    iconSize: [44, 44],
+                    iconAnchor: [22, 22],
+                    popupAnchor: [0, -24]
+                });
+
+                const gmapsUrl = `https://www.google.com/maps/search/?api=1&query=${member.lat},${member.lng}`;
+
+                const popupHtml = `
+                    <div class="p-3.5 flex flex-col gap-2">
+                        <div class="flex items-center gap-2.5">
+                            <div class="w-9 h-9 rounded-full flex items-center justify-center text-white font-bold text-xs shrink-0" style="background-color: ${member.color}">
+                                ${initials}
+                            </div>
+                            <div class="min-w-0">
+                                <p class="font-bold text-sm leading-tight truncate">${escapeHtml(member.name)}</p>
+                                <p class="text-[11px] opacity-75">${escapeHtml(member.role)}</p>
+                            </div>
+                        </div>
+                        <span class="inline-flex items-center gap-1.5 self-start text-[10px] font-bold px-2 py-0.5 rounded-full ${statusMeta.badgeClass}">
+                            <span class="w-1.5 h-1.5 rounded-full ${statusMeta.dotClass}"></span>
+                            ${statusMeta.label}
+                        </span>
+                        <div class="text-xs opacity-85 space-y-0.5">
+                            <p><strong>Lokasi:</strong> ${escapeHtml(member.locationName)}</p>
+                            ${isTraveling && member.destination ? `<p><strong>Tujuan:</strong> ${escapeHtml(member.destination)}</p>` : ''}
+                            ${isTraveling && member.eta ? `<p><strong>Estimasi:</strong> ${escapeHtml(member.eta)}</p>` : ''}
+                        </div>
+                        <div class="flex gap-1.5 pt-1">
+                            <a href="${gmapsUrl}" target="_blank" rel="noopener noreferrer" class="flex-1 text-center bg-blue-600 hover:bg-blue-700 text-white text-[11px] font-semibold py-2 px-2.5 rounded-xl transition-colors">
+                                Google Maps
+                            </a>
+                            ${member.phone ? `<a href="https://wa.me/${member.phone.replace(/\D/g,'')}" target="_blank" rel="noopener noreferrer" class="bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold py-2 px-2.5 rounded-xl transition-colors">WA</a>` : ''}
+                        </div>
+                    </div>
+                `;
+
+                const marker = L.marker([member.lat, member.lng], { icon: customIcon })
+                    .bindPopup(popupHtml)
+                    .addTo(markersLayer);
+
+                marker._memberId = member.id;
+            });
+        }
+
+        function focusMember(id) {
+            const member = members.find(m => m.id === id);
+            if (!member) return;
+            switchTab('maps');
+            setTimeout(() => {
+                map.flyTo([member.lat, member.lng], 15, { duration: 0.9 });
+                markersLayer.eachLayer(layer => {
+                    if (layer._memberId === id) {
+                        layer.openPopup();
+                    }
+                });
+            }, 150);
+        }
+
+        function focusTravelingMember() {
+            const traveling = members.find(m => m.status === 'traveling');
+            if (traveling) {
+                focusMember(traveling.id);
+            }
+        }
+
+        function fitAllMembers() {
+            if (!members.length) {
+                map.setView(DEFAULT_CENTER, 13);
+                return;
+            }
+            const bounds = L.latLngBounds(members.map(m => [m.lat, m.lng]));
+            map.fitBounds(bounds, { padding: [50, 50], maxZoom: 15 });
+        }
+
+        /* =====================================================================
+           6. GEOLOKASI GPS ASLI PERANGKAT
+        ===================================================================== */
+        function getMyLocation() {
+            if (!navigator.geolocation) {
+                showToast('Browser Anda tidak mendukung fitur GPS Geolocation.', 'error');
+                return;
+            }
+            showToast('Mengambil sinyal GPS perangkat...', 'info');
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    const { latitude, longitude } = pos.coords;
+                    if (userLocationMarker) {
+                        map.removeLayer(userLocationMarker);
+                    }
+                    userLocationMarker = L.circleMarker([latitude, longitude], {
+                        radius: 9,
+                        fillColor: '#2563eb',
+                        color: '#ffffff',
+                        weight: 3,
+                        opacity: 1,
+                        fillOpacity: 1
+                    }).addTo(map).bindPopup('<div class="p-3 text-xs font-bold">Lokasi Anda Saat Ini (GPS)</div>');
+
+                    map.flyTo([latitude, longitude], 16);
+                    userLocationMarker.openPopup();
+                    showToast('Lokasi GPS Anda berhasil ditemukan!', 'success');
+                },
+                (err) => {
+                    let msg = 'Tidak dapat mengakses GPS.';
+                    if (err.code === 1) msg = 'Izin GPS ditolak. Aktifkan izin lokasi di browser Anda.';
+                    showToast(msg, 'error');
+                },
+                { enableHighAccuracy: true, timeout: 10000 }
+            );
+        }
+
+        function fillCoordsFromMyGPS() {
+            if (!navigator.geolocation) {
+                showToast('Geolocation tidak didukung browser ini.', 'error');
+                return;
+            }
+            showToast('Mencari koordinat GPS...', 'info');
+            navigator.geolocation.getCurrentPosition(
+                (pos) => {
+                    document.getElementById('inputLat').value = pos.coords.latitude.toFixed(6);
+                    document.getElementById('inputLng').value = pos.coords.longitude.toFixed(6);
+                    showToast('Koordinat diisi dari GPS perangkat!', 'success');
+                },
+                () => {
+                    showToast('Izin GPS ditolak. Anda bisa memakai tombol Klik Peta.', 'error');
+                }
+            );
+        }
+
+        function pickLocationFromMap() {
+            document.getElementById('memberModal').classList.add('hidden');
+            switchTab('maps');
+            isPickingOnMap = true;
+            document.getElementById('mapPickBanner').classList.remove('hidden');
+        }
+
+        function cancelMapPick() {
+            isPickingOnMap = false;
+            document.getElementById('mapPickBanner').classList.add('hidden');
+        }
+
+        /* =====================================================================
+           7. SIMULASI PERGERAKAN PERJALANAN (LIVE TRACKING)
+        ===================================================================== */
+        function toggleSimulation() {
+            if (isSimulating) {
+                stopSimulation();
+            } else {
+                startSimulation();
+            }
+        }
+
+        function startSimulation() {
+            let target = members.find(m => m.status === 'traveling');
+            if (!target && members.length > 0) {
+                target = members[0];
+                target.status = 'traveling';
+                target.destination = 'Alun-alun Kuningan';
+                target.eta = '15 menit lagi';
+            }
+            if (!target) {
+                showToast('Tambahkan minimal 1 anggota keluarga terlebih dahulu.', 'error');
+                return;
+            }
+
+            isSimulating = true;
+            updateSimButtonUI();
+            showToast(`Simulasi pergerakan aktif untuk ${target.name}`, 'success');
+
+            simulationTimer = setInterval(() => {
+                const idx = ((target.simIndex || 0) + 1) % SIMULATION_PATH.length;
+                target.simIndex = idx;
+                const [lat, lng] = SIMULATION_PATH[idx];
+                target.lat = lat;
+                target.lng = lng;
+                target.route = SIMULATION_PATH.slice(0, idx + 1);
+                target.locationName = idx === SIMULATION_PATH.length - 1
+                    ? 'Tiba di Kuningan Kota'
+                    : `Perjalanan menuju Kuningan (${idx + 1}/${SIMULATION_PATH.length})`;
+                target.eta = idx === SIMULATION_PATH.length - 1 ? 'Sudah tiba' : `${(SIMULATION_PATH.length - idx) * 2} menit lagi`;
+
+                saveMembersToStorage();
+                renderAll();
+            }, 1800);
+        }
+
+        function stopSimulation() {
+            isSimulating = false;
+            if (simulationTimer) {
+                clearInterval(simulationTimer);
+                simulationTimer = null;
+            }
+            updateSimButtonUI();
+        }
+
+        function updateSimButtonUI() {
+            const label = document.getElementById('simLabel');
+            const icon = document.getElementById('simIcon');
+            if (!label || !icon) return;
+            if (isSimulating) {
+                label.textContent = 'Hentikan Simulasi';
+                icon.setAttribute('data-lucide', 'pause');
+                icon.className = 'w-4 h-4 text-rose-500';
+            } else {
+                label.textContent = 'Simulasi Perjalanan';
+                icon.setAttribute('data-lucide', 'play');
+                icon.className = 'w-4 h-4 text-emerald-600 dark:text-emerald-400';
+            }
+            lucide.createIcons();
+        }
+
+        /* =====================================================================
+           8. RENDER UI (BANNER, CHIPS, DAFTAR KELUARGA, TAB PERJALANAN)
+        ===================================================================== */
+        function renderAll() {
+            renderMapElements();
+            renderQuickChips();
+            renderFamilyList();
+            renderTripsTab();
+            renderActiveTripBanner();
+            document.getElementById('memberCountLabel').textContent = `${members.length} anggota`;
+            lucide.createIcons();
+        }
+
+        function renderActiveTripBanner() {
+            const travelingList = members.filter(m => m.status === 'traveling');
+            const banner = document.getElementById('activeTripBanner');
+            const navBadge = document.getElementById('tripsNavBadge');
+
+            if (travelingList.length > 0) {
+                banner.classList.remove('hidden');
+                navBadge.classList.remove('hidden');
+                const first = travelingList[0];
+                document.getElementById('activeTripTitle').textContent =
+                    travelingList.length === 1
+                        ? `${first.name} sedang bepergian`
+                        : `${travelingList.length} anggota sedang bepergian`;
+                document.getElementById('activeTripSubtitle').textContent =
+                    first.destination ? `Menuju ${first.destination} (${first.eta || 'Live'})` : first.locationName;
+            } else {
+                banner.classList.add('hidden');
+                navBadge.classList.add('hidden');
+            }
+        }
+
+        function renderQuickChips() {
+            const container = document.getElementById('quickMemberChips');
+            if (!members.length) {
+                container.innerHTML = `<p class="text-xs text-slate-400 px-1">Belum ada anggota keluarga.</p>`;
+                return;
+            }
+
+            container.innerHTML = members.map(m => {
+                const statusMeta = getStatusMeta(m.status);
+                return `
+                    <button onclick="focusMember('${m.id}')" class="shrink-0 flex items-center gap-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-blue-400 dark:hover:border-blue-600 rounded-2xl px-3 py-2 shadow-sm transition-all active:scale-95">
+                        <div class="relative w-8 h-8 rounded-full flex items-center justify-center text-white font-bold text-xs" style="background-color: ${m.color}">
+                            ${getInitials(m.name)}
+                            <span class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full border-2 border-white dark:border-slate-900 ${statusMeta.dotClass}"></span>
+                        </div>
+                        <div class="text-left">
+                            <p class="text-xs font-bold leading-tight">${escapeHtml(m.name)}</p>
+                            <p class="text-[10px] text-slate-500 dark:text-slate-400">${statusMeta.label}</p>
+                        </div>
+                    </button>
+                `;
+            }).join('');
+        }
+
+        function renderFamilyList() {
+            const container = document.getElementById('familyListContainer');
+            if (!members.length) {
+                container.innerHTML = `<div class="col-span-full bg-white dark:bg-slate-900 border border-dashed border-slate-300 dark:border-slate-700 rounded-2xl p-8 text-center text-xs text-slate-500">Belum ada anggota keluarga. Klik tombol Tambah untuk memulai.</div>`;
+                return;
+            }
+
+            container.innerHTML = members.map(m => {
+                const statusMeta = getStatusMeta(m.status);
+                const gmapsUrl = `https://www.google.com/maps/search/?api=1&query=${m.lat},${m.lng}`;
+                return `
+                    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-4 shadow-sm flex flex-col gap-3">
+                        <div class="flex items-start justify-between gap-2">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <div class="relative w-11 h-11 rounded-2xl flex items-center justify-center text-white font-bold text-sm shrink-0" style="background-color: ${m.color}">
+                                    ${getInitials(m.name)}
+                                    <span class="absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full border-2 border-white dark:border-slate-900 ${statusMeta.dotClass}"></span>
+                                </div>
+                                <div class="min-w-0">
+                                    <h3 class="font-bold text-sm truncate">${escapeHtml(m.name)}</h3>
+                                    <p class="text-xs text-slate-500 dark:text-slate-400">${escapeHtml(m.role)}</p>
+                                </div>
+                            </div>
+                            <span class="shrink-0 text-[10px] font-bold px-2.5 py-1 rounded-full ${statusMeta.badgeClass}">
+                                ${statusMeta.label}
+                            </span>
+                        </div>
+
+                        <div class="text-xs text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-800/60 rounded-xl p-2.5 space-y-1">
+                            <p class="flex items-center gap-1.5"><i data-lucide="map-pin" class="w-3.5 h-3.5 text-blue-500 shrink-0"></i> <span class="truncate">${escapeHtml(m.locationName)}</span></p>
+                            ${m.status === 'traveling' && m.destination ? `<p class="flex items-center gap-1.5 text-amber-700 dark:text-amber-300"><i data-lucide="navigation" class="w-3.5 h-3.5 shrink-0"></i> <span>Menuju ${escapeHtml(m.destination)} (${escapeHtml(m.eta || '-')})</span></p>` : ''}
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2 pt-1">
+                            <button onclick="focusMember('${m.id}')" class="flex-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold py-2 px-3 rounded-xl transition-colors flex items-center justify-center gap-1.5">
+                                <i data-lucide="crosshair" class="w-3.5 h-3.5"></i>
+                                Lacak
+                            </button>
+                            <a href="${gmapsUrl}" target="_blank" rel="noopener noreferrer" class="bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-semibold py-2 px-3 rounded-xl transition-colors">
+                                Maps
+                            </a>
+                            <button onclick="editMember('${m.id}')" title="Edit" class="p-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300">
+                                <i data-lucide="pencil" class="w-4 h-4"></i>
+                            </button>
+                            <button onclick="askDeleteMember('${m.id}')" title="Hapus" class="p-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400">
+                                <i data-lucide="trash-2" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function renderTripsTab() {
+            const container = document.getElementById('tripsContainer');
+            const travelingList = members.filter(m => m.status === 'traveling');
+
+            if (!travelingList.length) {
+                container.innerHTML = `
+                    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-8 text-center flex flex-col items-center gap-2">
+                        <div class="w-12 h-12 rounded-2xl bg-emerald-100 dark:bg-emerald-950 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+                            <i data-lucide="home" class="w-6 h-6"></i>
+                        </div>
+                        <p class="font-bold text-sm mt-1">Semua Keluarga Sedang Santai</p>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 max-w-xs">Belum ada anggota keluarga dengan status Sedang Bepergian. Klik Simulasi Live untuk mencoba pelacakan.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = travelingList.map(m => `
+                <div class="bg-white dark:bg-slate-900 border-2 border-amber-400/60 dark:border-amber-600/60 rounded-2xl p-4 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex items-start gap-3">
+                        <div class="relative w-12 h-12 rounded-full flex items-center justify-center text-white font-bold text-sm shrink-0 travel-pulse" style="background-color: ${m.color}">
+                            ${getInitials(m.name)}
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <h3 class="font-bold text-sm">${escapeHtml(m.name)}</h3>
+                                <span class="text-[10px] font-bold bg-amber-100 dark:bg-amber-900/60 text-amber-800 dark:text-amber-300 px-2 py-0.5 rounded-full">LIVE</span>
+                            </div>
+                            <p class="text-xs text-slate-600 dark:text-slate-300 mt-1">
+                                <strong>Posisi:</strong> ${escapeHtml(m.locationName)}
+                            </p>
+                            <p class="text-xs text-amber-700 dark:text-amber-300">
+                                <strong>Tujuan:</strong> ${escapeHtml(m.destination || '-')} · ETA ${escapeHtml(m.eta || '-')}
+                            </p>
+                        </div>
+                    </div>
+                    <button onclick="focusMember('${m.id}')" class="shrink-0 bg-amber-500 hover:bg-amber-600 text-white text-xs font-bold px-4 py-2.5 rounded-xl shadow transition-all active:scale-95 flex items-center justify-center gap-1.5">
+                        <i data-lucide="navigation" class="w-4 h-4"></i>
+                        Fokus di Peta
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        /* =====================================================================
+           9. FORM MODAL TAMBAH / EDIT / HAPUS ANGGOTA
+        ===================================================================== */
+        function openMemberModal() {
+            document.getElementById('memberForm').reset();
+            document.getElementById('memberId').value = '';
+            document.getElementById('modalTitle').textContent = 'Tambah Anggota Keluarga';
+            document.getElementById('inputLat').value = DEFAULT_CENTER[0];
+            document.getElementById('inputLng').value = DEFAULT_CENTER[1];
+            toggleTravelFields();
+            document.getElementById('memberModal').classList.remove('hidden');
+        }
+
+        function editMember(id) {
+            const m = members.find(x => x.id === id);
+            if (!m) return;
+            document.getElementById('memberId').value = m.id;
+            document.getElementById('modalTitle').textContent = 'Edit Anggota Keluarga';
+            document.getElementById('inputName').value = m.name;
+            document.getElementById('inputRole').value = m.role;
+            document.getElementById('inputColor').value = m.color;
+            document.getElementById('inputPhone').value = m.phone || '';
+            document.getElementById('inputStatus').value = m.status;
+            document.getElementById('inputLocationName').value = m.locationName;
+            document.getElementById('inputDestination').value = m.destination || '';
+            document.getElementById('inputEta').value = m.eta || '';
+            document.getElementById('inputLat').value = m.lat;
+            document.getElementById('inputLng').value = m.lng;
+            toggleTravelFields();
+            document.getElementById('memberModal').classList.remove('hidden');
+        }
+
+        function closeMemberModal() {
+            document.getElementById('memberModal').classList.add('hidden');
+        }
+
+        function toggleTravelFields() {
+            const status = document.getElementById('inputStatus').value;
+            const travelFields = document.getElementById('travelFields');
+            if (status === 'traveling') {
+                travelFields.classList.remove('hidden');
+            } else {
+                travelFields.classList.add('hidden');
+            }
+        }
+
+        function saveMember(event) {
+            event.preventDefault();
+            const id = document.getElementById('memberId').value;
+            const newLat = parseFloat(document.getElementById('inputLat').value);
+            const newLng = parseFloat(document.getElementById('inputLng').value);
+            const status = document.getElementById('inputStatus').value;
+
+            const payload = {
+                id: id || 'm_' + Date.now(),
+                name: document.getElementById('inputName').value.trim(),
+                role: document.getElementById('inputRole').value.trim(),
+                color: document.getElementById('inputColor').value,
+                phone: document.getElementById('inputPhone').value.trim(),
+                status,
+                locationName: document.getElementById('inputLocationName').value.trim(),
+                destination: status === 'traveling' ? document.getElementById('inputDestination').value.trim() : '',
+                eta: status === 'traveling' ? document.getElementById('inputEta').value.trim() : '',
+                lat: newLat,
+                lng: newLng,
+                route: status === 'traveling' ? [DEFAULT_CENTER, [newLat, newLng]] : [],
+                simIndex: 0
+            };
+
+            if (id) {
+                const idx = members.findIndex(m => m.id === id);
+                if (idx !== -1) {
+                    members[idx] = { ...members[idx], ...payload };
+                }
+                showToast(`Data ${payload.name} berhasil diperbarui!`, 'success');
+            } else {
+                members.push(payload);
+                showToast(`${payload.name} ditambahkan ke Taurus Family!`, 'success');
+            }
+
+            saveMembersToStorage();
+            renderAll();
+            closeMemberModal();
+            focusMember(payload.id);
+        }
+
+        function askDeleteMember(id) {
+            const m = members.find(x => x.id === id);
+            if (!m) return;
+            pendingDeleteId = id;
+            document.getElementById('confirmDeleteText').textContent = `Yakin ingin menghapus ${m.name} dari daftar keluarga?`;
+            document.getElementById('confirmDeleteModal').classList.remove('hidden');
+            document.getElementById('confirmDeleteBtn').onclick = () => {
+                members = members.filter(x => x.id !== pendingDeleteId);
+                saveMembersToStorage();
+                renderAll();
+                closeConfirmDelete();
+                showToast(`${m.name} telah dihapus.`, 'info');
+            };
+        }
+
+        function closeConfirmDelete() {
+            document.getElementById('confirmDeleteModal').classList.add('hidden');
+            pendingDeleteId = null;
+        }
+
+        /* =====================================================================
+           10. NAVIGASI TAB
+        ===================================================================== */
+        function switchTab(tabName) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.getElementById(`tab-${tabName}`).classList.remove('hidden');
+
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                if (btn.dataset.tab === tabName) {
+                    btn.className = 'nav-btn relative flex flex-col items-center justify-center gap-1 text-blue-600 dark:text-blue-400 font-semibold transition-colors';
+                } else {
+                    btn.className = 'nav-btn relative flex flex-col items-center justify-center gap-1 text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200 transition-colors';
+                }
+            });
+
+            if (tabName === 'maps' && map) {
+                setTimeout(() => map.invalidateSize(), 150);
+            }
+        }
+
+        /* =====================================================================
+           11. SETUP PWA (DYNAMIC MANIFEST & INSTALL PROMPT)
+        ===================================================================== */
+        const MANIFEST_OBJ = {
+            name: 'Taurus Family - GPS & Peta Keluarga',
+            short_name: 'Taurus Family',
+            description: 'Aplikasi manajemen lokasi GPS dan pantauan perjalanan keluarga Taurus Family.',
+            start_url: './',
+            display: 'standalone',
+            background_color: '#0f172a',
+            theme_color: '#2563eb',
+            icons: [
+                {
+                    src: 'https://placehold.co/192x192/2563eb/ffffff?text=TF',
+                    sizes: '192x192',
+                    type: 'image/png'
+                },
+                {
+                    src: 'https://placehold.co/512x512/2563eb/ffffff?text=TF',
+                    sizes: '512x512',
+                    type: 'image/png'
+                }
+            ]
+        };
+
+        const SW_CODE = `// Service Worker Sederhana untuk Taurus Family PWA
+const CACHE_NAME = 'taurus-family-v1';
+const URLS_TO_CACHE = ['./', './index.html'];
+
+self.addEventListener('install', (event) => {
+  event.waitUntil(
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(URLS_TO_CACHE))
+  );
+  self.skipWaiting();
+});
+
+self.addEventListener('fetch', (event) => {
+  event.respondWith(
+    caches.match(event.request).then((response) => response || fetch(event.request))
+  );
+});`;
+
+        function setupPWA() {
+            // Pasang Dynamic Web App Manifest via Blob URL
+            const manifestBlob = new Blob([JSON.stringify(MANIFEST_OBJ, null, 2)], { type: 'application/json' });
+            const manifestUrl = URL.createObjectURL(manifestBlob);
+            const link = document.createElement('link');
+            link.rel = 'manifest';
+            link.href = manifestUrl;
+            document.head.appendChild(link);
+
+            // Tangkap event beforeinstallprompt
+            window.addEventListener('beforeinstallprompt', (e) => {
+                e.preventDefault();
+                deferredInstallPrompt = e;
+                document.getElementById('headerInstallBtn').classList.remove('hidden');
+                document.getElementById('headerInstallBtn').classList.add('flex');
+                document.getElementById('pwaStatusNote').textContent = 'Siap dipasang! Klik tombol di atas untuk langsung install ke Android.';
+            });
+
+            window.addEventListener('appinstalled', () => {
+                deferredInstallPrompt = null;
+                document.getElementById('headerInstallBtn').classList.add('hidden');
+                document.getElementById('pwaStatusNote').textContent = 'Taurus Family sudah terpasang di perangkat Anda.';
+                showToast('Taurus Family berhasil di-install!', 'success');
+            });
+        }
+
+        async function triggerInstallPWA() {
+            if (deferredInstallPrompt) {
+                deferredInstallPrompt.prompt();
+                const { outcome } = await deferredInstallPrompt.userChoice;
+                if (outcome === 'accepted') {
+                    showToast('Memulai instalasi Taurus Family...', 'success');
+                }
+                deferredInstallPrompt = null;
+            } else {
+                showToast('Buka di Chrome Android lalu pilih Menu (⋮) → "Install app / Tambahkan ke layar utama".', 'info');
+            }
+        }
+
+        function copyTextToClipboard(text, successMsg) {
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast(successMsg, 'success');
+            } catch (e) {
+                showToast('Gagal menyalin teks.', 'error');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        function copyManifestCode() {
+            copyTextToClipboard(JSON.stringify(MANIFEST_OBJ, null, 2), 'Kode manifest.json berhasil disalin!');
+        }
+
+        function copySwCode() {
+            copyTextToClipboard(SW_CODE, 'Kode sw.js berhasil disalin!');
+        }
+
+        /* =====================================================================
+           12. UTILITAS (TOAST & ESCAPE HTML)
+        ===================================================================== */
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toastContainer');
+            const colors = {
+                success: 'bg-emerald-600 text-white',
+                error: 'bg-rose-600 text-white',
+                info: 'bg-slate-900 dark:bg-slate-100 text-white dark:text-slate-900'
+            };
+            const el = document.createElement('div');
+            el.className = `${colors[type] || colors.info} text-xs font-semibold px-4 py-3 rounded-2xl shadow-xl text-center transition-all duration-300 opacity-0 -translate-y-2`;
+            el.textContent = message;
+            container.appendChild(el);
+
+            requestAnimationFrame(() => {
+                el.classList.remove('opacity-0', '-translate-y-2');
+            });
+
+            setTimeout(() => {
+                el.classList.add('opacity-0', '-translate-y-2');
+                setTimeout(() => el.remove(), 300);
+            }, 3000);
+        }
+
+        function escapeHtml(str) {
+            return String(str || '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+    </script>
+</body>
+</html>
